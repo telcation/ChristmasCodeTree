@@ -231,7 +231,7 @@ def test_seasonal_scenes_and_preview(browser, urls):
 
 
 def test_accounts_across_desktop_and_mobile(browser, account_app):
-    app, codes = account_app
+    app = account_app
     server = make_server("127.0.0.1", 0, app)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -241,7 +241,6 @@ def test_accounts_across_desktop_and_mobile(browser, account_app):
     def login(page, sid):
         page.goto(url)
         page.get_by_label("受講者番号").fill(sid)
-        page.get_by_label("アクセスコード").fill(codes[sid])
         page.get_by_role("button", name="ログイン").click()
 
     try:

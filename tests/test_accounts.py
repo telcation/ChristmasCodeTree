@@ -18,22 +18,17 @@ def account_app(tmp_path):
     connection.close()
     app = create_app(settings=dict(TESTING=True, SECRET_KEY="local-test-secret-" * 3,
                                    STUDENTS_DB=roster, LEARNING_DB=tmp_path / "learning.sqlite3"))
-    codes = {}
-    for sid in ("000001", "000002"):
-        result = app.test_cli_runner().invoke(args=["issue-code", sid])
-        assert result.exit_code == 0, result.output
-        codes[sid] = result.output.strip()
-    yield app, codes
+    yield app
     connection = sqlite3.connect(roster)
     assert connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall() == [("students",)]
     assert connection.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 2
     connection.close()
 
 
-def log_in(client, sid, code):
+def log_in(client, sid):
     html = client.get("/login").get_data(as_text=True)
     csrf = re.search('name="csrf" value="([^"]+)"', html)[1]
-    return client.post("/login", data=dict(csrf=csrf, student=sid, code=code))
+    return client.post("/login", data=dict(csrf=csrf, student=sid))
 
 
 def csrf(client):
@@ -47,14 +42,13 @@ def change(client, action, value=None, revision=0):
 
 
 def test_login_and_shared_progress(account_app):
-    app, codes = account_app
+    app = account_app
     first, mobile, other = [app.test_client() for _ in range(3)]
     assert first.get("/api/progress").status_code == 401
-    unknown = log_in(first, "000003", "unknown")
-    incorrect = log_in(first, "000001", "unknown")
-    assert unknown.status_code == incorrect.status_code == 401
+    assert log_in(first, "000003").status_code == 401
+    assert log_in(first, "00001").status_code == 401
     for client, sid in [(first, "000001"), (mobile, "000001"), (other, "000002")]:
-        assert log_in(client, sid, codes[sid]).status_code == 303
+        assert log_in(client, sid).status_code == 303
         assert client.get("/").status_code == 200
     assert first.post("/api/progress", json={"action": "reset"}).status_code == 403
     q = QUESTIONS[0]
@@ -75,12 +69,12 @@ def test_login_and_shared_progress(account_app):
 
 
 def test_registry_revocation_and_login_rate_limit(account_app):
-    app, codes = account_app
+    app = account_app
     client = app.test_client()
-    assert log_in(client, "000001", codes["000001"]).status_code == 303
+    assert log_in(client, "000001").status_code == 303
     with client.session_transaction() as current:
         current["student"] = "000099"  # Session identity absent from the fixture roster.
     assert client.get("/api/progress").status_code == 401
     for _ in range(30):
-        log_in(client, "000003", "x")
-    assert log_in(client, "000002", codes["000002"]).status_code == 429
+        log_in(client, "000003")
+    assert log_in(client, "000002").status_code == 429

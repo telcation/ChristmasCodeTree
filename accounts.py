@@ -7,13 +7,10 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-import click
 from flask import abort, jsonify, redirect, render_template, request, session, url_for
-from werkzeug.security import check_password_hash, generate_password_hash
 
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS credentials (student TEXT PRIMARY KEY, hash TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS progress (student TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS answers (
     student TEXT NOT NULL, operation TEXT NOT NULL, question TEXT NOT NULL, choice TEXT NOT NULL,
@@ -92,7 +89,6 @@ def enable_accounts(app):
     data_dir = Path(app.static_folder) / "data"
     questions = {q["id"]: q for q in json.loads((data_dir / "questions.json").read_text(encoding="utf-8"))}
     gifts = {g["id"] for g in json.loads((data_dir / "gifts.json").read_text(encoding="utf-8"))}
-    dummy_hash = generate_password_hash(secrets.token_urlsafe(24))
 
     def csrf():
         if "csrf" not in session:
@@ -129,7 +125,6 @@ def enable_accounts(app):
             return render_template("login.html", csrf=csrf())
         check_csrf(request.form.get("csrf"))
         sid = request.form.get("student", "").strip()
-        code = request.form.get("code", "")
         now = int(time.time()) // 900
         address = request.remote_addr or "local"
         with database(learning) as db:
@@ -139,13 +134,10 @@ def enable_accounts(app):
                    ON CONFLICT(address) DO UPDATE SET attempts = attempts + 1
                    RETURNING attempts""", (address, now),
             ).fetchone()[0]
-            credential = db.execute("SELECT hash FROM credentials WHERE student = ?", (sid,)).fetchone()
         if attempts > 30:
             return render_template("login.html", csrf=csrf(), error="時間をおいて再試行してください。"), 429
-        exists = re.fullmatch(r"[0-9]{6}", sid) and registered(roster, sid)
-        verified = len(code) <= 128 and check_password_hash(credential[0] if credential else dummy_hash, code)
-        if not (exists and credential and verified):
-            return render_template("login.html", csrf=csrf(), error="受講者番号またはアクセスコードを確認してください。"), 401
+        if not re.fullmatch(r"[0-9]{6}", sid) or not registered(roster, sid):
+            return render_template("login.html", csrf=csrf(), error="登録済みの6桁の受講者番号を入力してください。"), 401
         session.clear()
         session["student"] = sid
         return redirect(url_for("index"), code=303)
@@ -231,14 +223,3 @@ def enable_accounts(app):
                        (sid, revision, json.dumps(state, ensure_ascii=False)))
         return jsonify(state=state, revision=revision, first=first)
 
-    @app.cli.command("issue-code")
-    @click.argument("student_number")
-    def issue_code(student_number):
-        """Issue or rotate a registered student's access code."""
-        if not re.fullmatch(r"[0-9]{6}", student_number) or not registered(roster, student_number):
-            raise click.ClickException("登録済みの6桁の受講者番号を指定してください。")
-        code = secrets.token_urlsafe(15)
-        with database(learning) as db:
-            db.execute("""INSERT INTO credentials VALUES (?, ?) ON CONFLICT(student)
-                          DO UPDATE SET hash = excluded.hash""", (student_number, generate_password_hash(code)))
-        click.echo(code)

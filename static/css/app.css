@@ -49,7 +49,7 @@ progress { width: min(100%, 28rem); height: 1rem; accent-color: #ecc571; }
 .section-heading p, small { color: #415a50; }
 .controls, .actions, .quick { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; }
 .field { display: grid; gap: .35rem; min-width: 0; flex: 1 1 11rem; }
-select, input[type="file"], input[name="student"], input[name="code"] { width: 100%; min-width: 0; background: white; color: #173429; border: 1px solid #718a79; border-radius: 8px; padding: .55rem; min-height: 44px; }
+select, input[type="file"], input[name="student"] { width: 100%; min-width: 0; background: white; color: #173429; border: 1px solid #718a79; border-radius: 8px; padding: .55rem; min-height: 44px; }
 .primary, .secondary, .danger { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: .55rem .95rem; font: inherit; font-weight: 650; border: 1px solid transparent; border-radius: 9px; text-decoration: none; cursor: pointer; max-width: 100%; }
 .primary { background: var(--mid); color: white; }
 .secondary { color: #173429; background: #fffdf6; border-color: #718a79; }

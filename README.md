@@ -40,11 +40,12 @@ $env:CHRISTMAS_STUDENTS_DB = Join-Path $PWD 'instance/demo-roster.sqlite3'
 $env:CHRISTMAS_LEARNING_DB = Join-Path $PWD 'instance/demo-learning.sqlite3'
 $env:CHRISTMAS_SECRET_KEY = & $christmasPython -c "import secrets; print(secrets.token_hex(32))"
 & $christmasPython -c "import os, sqlite3; db = sqlite3.connect(os.environ['CHRISTMAS_STUDENTS_DB']); db.execute('CREATE TABLE IF NOT EXISTS students (student_id TEXT PRIMARY KEY, created_at TEXT NOT NULL)'); db.execute('INSERT OR IGNORE INTO students VALUES (?, CURRENT_TIMESTAMP)', ('000001',)); db.commit(); db.close()"
-& $christmasPython -m flask --app app issue-code 000001
 & $christmasPython -m flask --app app run
 ```
 
-端末に表示されたアクセスコードと番号 `000001` でログインし、クイズを1問解きます。別ブラウザーまたはプライベートウィンドウで同じアドレスを開き、同じ番号とコードでログインすると「学習記録」に反映されます。アクセスコード発行コマンドを再実行すると、その受講者のコードが更新されます。
+番号 `000001` でログインし、クイズを1問解きます。別ブラウザーまたはプライベートウィンドウで同じアドレスを開き、同じ番号でログインすると「学習記録」に反映されます。
+
+ログインは登録済みの6桁の受講者番号で行います。番号を知っている人は、その番号の学習記録を閲覧・更新・初期化できます。
 
 ## 学習データとバックアップ
 
@@ -89,7 +90,7 @@ Chromiumの代わりにインストール済みのEdgeを使う場合は、`CHRO
 
 ### ローカルでの検証結果
 
-Python 3.12.16、Java 21、Edgeで50テストが成功しました。200問の構造と難易度配分、41件のガチャカード、Flaskの応答と404、Nginx相当のパス書き換えを模した `/christmas/` でのHTML・CSS・JavaScript・JSONの読み込みを確認しました。テスト用SQLiteを使い、PCとスマホ相当の別ブラウザーでの学習履歴共有、別受講者の分離、解答の再送、初期化時の競合、ログアウトも確認しました。
+Python 3.12.16、Java 21、Edgeで51テストが成功しました。200問の構造と難易度配分、41件のガチャカード、Flaskの応答と404、Nginx相当のパス書き換えを模した `/christmas/` でのHTML・CSS・JavaScript・JSONの読み込みを確認しました。テスト用SQLiteを使い、PCとスマホ相当の別ブラウザーでの学習履歴共有、別受講者の分離、解答の再送、初期化時の競合、ログアウトも確認しました。
 
 コード問題はPython 30件（例外を問う3件を含む）、Java 26件、SQL 5件を実行して照合しました。SQLの実行環境はSQLiteです。VBAは静的レビューを行い、コード付き5件のExcelデスクトップ版での実行は未確認です。
 
@@ -106,7 +107,7 @@ Edgeの自動テストでは、カードの開封・スキップ、クイズの�
    python3.12 -m venv .venv
    .venv/bin/python -m pip install -r requirements.txt gunicorn
    ```
-3. `/etc/christmas-code-tree.env` に `CHRISTMAS_STUDENTS_DB`、`CHRISTMAS_LEARNING_DB`、`CHRISTMAS_SECRET_KEY` を設定します。台帳には既存の `REQUESTS_DB_PATH` を指定し、専用ユーザーには読み取り権限を与えます。学習用SQLiteの親ディレクトリには書き込み権限を与え、秘密鍵には専用のランダム値を使います。同じ設定下で `.venv/bin/flask --app app issue-code 受講者番号` を実行し、出力を本人に配布します。サービス例を `/etc/systemd/system/christmas-code-tree.service` に配置し、`sudo systemctl daemon-reload`、`sudo systemctl start christmas-code-tree`、`sudo systemctl status christmas-code-tree` の順で確認します。`curl -I http://127.0.0.1:5012/` でログインへのリダイレクトを確認します。
+3. `/etc/christmas-code-tree.env` に `CHRISTMAS_STUDENTS_DB`、`CHRISTMAS_LEARNING_DB`、`CHRISTMAS_SECRET_KEY` を設定します。台帳には既存の `REQUESTS_DB_PATH` を指定し、専用ユーザーには読み取り権限を与えます。学習用SQLiteの親ディレクトリには書き込み権限を与え、秘密鍵には専用のランダム値を使います。サービス例を `/etc/systemd/system/christmas-code-tree.service` に配置し、`sudo systemctl daemon-reload`、`sudo systemctl start christmas-code-tree`、`sudo systemctl status christmas-code-tree` の順で確認します。`curl -I http://127.0.0.1:5012/` でログインへのリダイレクトを確認します。
 4. `deploy/nginx.conf.example` の断片を既存のHTTPS用 `server` ブロックに追加します。末尾のスラッシュ付き `proxy_pass` が `/christmas` を除去し、固定の `X-Forwarded-Prefix` を本番時のみFlaskが信頼してURLを生成します。Gunicornの待受はループバックに限定します。
 5. `sudo nginx -t` が成功してから `sudo systemctl reload nginx` を実行します。`curl -I https://telcation.f5.si/christmas` でリダイレクト、`curl -fsS https://telcation.f5.si/christmas/` でHTMLを確認します。同じ配下の `static/css/app.css`、`static/js/app.js`、`static/data/questions.json` も `curl -fsS` で確認し、テスト用の受講者アカウントでログインしてクイズを1問試します。既存サイトの応答を確認してから `sudo systemctl enable christmas-code-tree` を実行します。
 6. 切り戻し時は退避したNginx設定を復元し、`sudo nginx -t` の成功後にNginxをreloadします。新規サービスは `sudo systemctl disable --now christmas-code-tree` で停止します。公開版の学習記録は専用SQLiteからバックアップします。

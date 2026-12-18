@@ -103,3 +103,17 @@ def test_java_output(tmp_path):
                          capture_output=True, encoding="utf-8", check=True, timeout=30)
     actual = [part.strip() for part in run.stdout.split("\nEND\n")][:-1]
     assert actual == [expected(q) for q in snippets]
+
+
+@pytest.mark.parametrize("proxy", [False, True])
+def test_healthz(proxy):
+    response = create_app(behind_proxy=proxy).test_client().get("/healthz")
+    assert response.status_code == 200
+    assert response.get_data(as_text=True) == "ok"
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_cookie_path_in_production():
+    # 本番（nginx の /christmas/ の下）では、Cookie を /christmas/ にだけ送る
+    assert create_app(behind_proxy=True).config["SESSION_COOKIE_PATH"] == "/christmas/"
+    assert create_app(behind_proxy=False).config["SESSION_COOKIE_PATH"] is None

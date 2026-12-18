@@ -14,6 +14,9 @@ def create_app(*, behind_proxy=False, settings=None):
         LEARNING_DB=os.getenv("CHRISTMAS_LEARNING_DB"),
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
         SESSION_COOKIE_NAME="christmas_session",
+        # 本番（nginx の /christmas/ の下）では、Cookie を /christmas/ にだけ送る。
+        # 同じホストの受講者アプリ（/s/・/f/・/b/）などへ届かないようにするため。
+        SESSION_COOKIE_PATH="/christmas/" if behind_proxy else None,
         SESSION_COOKIE_SECURE=behind_proxy,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
@@ -28,6 +31,11 @@ def create_app(*, behind_proxy=False, settings=None):
         @app.get("/")
         def index():
             return render_template("index.html")
+
+    @app.get("/healthz")
+    def healthz():
+        # 監視用。ログインなしで応答し、個人の情報は返さない
+        return "ok", 200, {"Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"}
 
     @app.after_request
     def security_headers(response):

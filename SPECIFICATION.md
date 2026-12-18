@@ -141,13 +141,13 @@ py -3.12 -m venv .venv
 `http://127.0.0.1:5000/` で確認する。ポート競合時は別ポートを指定する。GunicornはLinux本番環境のみで利用する。
 
 ## 11. VPS公開計画
-公開先は `https://telcation.f5.si/christmas/`。Ubuntu/Nginxに追加する前に対象ホストのDNS、TLS証明書、受講者台帳の配置と読み取り権限を確認する。配置先案 `/srv/christmas-code-tree`、サービス名案 `christmas-code-tree.service`、待受 `127.0.0.1:5012`（対象ホストで事前に空き確認）。専用の非root実行ユーザーを使用する。
+公開先は `https://telcation.f5.si/christmas/`。Ubuntu/Nginxに追加する前に対象ホストのDNS、TLS証明書、受講者台帳の配置と読み取り権限を確認する。配置先 `/home/appuser/apps/christmas-code-tree`、サービス名 `christmas-code-tree.service`、待受 `127.0.0.1:5013`（2026-12-18 に決定。5012 は tools が使用。ポート台帳で予約済み）。実行ユーザーは tools と同じ非rootの `appuser`。学習記録は `/home/appuser/apps/christmas-code-tree-data/learning.sqlite3`（反映で消さないようアプリの外。バックアップと待機機の目録の対象）。セッションCookieは本番では `Path=/christmas/` とし、同じホストの受講者アプリへ送らない。監視用に `/healthz` を設ける（nginx では外へ出さない）。
 
 Nginx例（既存HTTPS serverブロックに追加する断片）:
 ```nginx
 location = /christmas { return 308 /christmas/; }
 location /christmas/ {
-    proxy_pass http://127.0.0.1:5012/;
+    proxy_pass http://127.0.0.1:5013/;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Forwarded-Prefix /christmas;
@@ -156,11 +156,11 @@ location /christmas/ {
 ```
 Flask側は信頼するローカルNginxの1段分の `X-Forwarded-Prefix` と `X-Forwarded-Proto` を本番設定でのみProxyFix等により反映する。直接外部公開しない。Nginxでprefixを除去する方式とFlask側のURL生成を一致させる。
 
-systemdのExecStart案: `/srv/christmas-code-tree/.venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5012 wsgi:app`。実行ユーザー、WorkingDirectory、環境変数、Restart=on-failureを設定する。既存設定のバックアップ、`ss -ltnp`、`nginx -t`、サービス起動、Nginx reload、curlによる確認、ロールバック手順をREADMEに記載する。GitHub Actionsによる自動デプロイは初版の必須要件としない。
+systemdのExecStart: `/home/appuser/apps/christmas-code-tree/venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5013 wsgi:app`。秘密鍵は `/etc/students-deployer/secrets.env` から読む。実行ユーザー、WorkingDirectory、環境変数、Restart=on-failureを設定する。既存設定のバックアップ、`ss -ltnp`、`nginx -t`、サービス起動、Nginx reload、curlによる確認、ロールバック手順をREADMEに記載する。GitHub Actionsによる自動デプロイは初版の必須要件としない。
 
 ## 12. テストと完成判定
 - JSON検証: 200問、カテゴリー別件数、一意ID、4択、正解IDの存在、解説、難易度、ガチャ40件以上。
-- Flaskテスト: `/`、静的ファイル、問題JSON、404、prefix付きURL生成。
+- Flaskテスト: `/`、静的ファイル、問題JSON、404、prefix付きURL生成、`/healthz`、本番のCookieのPath（`/christmas/`）。
 - UIテスト: 初回カード、クイズ正誤、二重解答防止、報酬重複防止、復習、お気に入り、集計、再読み込み後の保存、テーマ切替、データ移行、破損データ、初期化。
 - ログイン・同期テスト: students-deployerと同じスキーマのテスト用DBで登録者照合と未登録者の拒否を確認する。異なるブラウザー間で同一受講者の記録共有、別受講者の分離、同時解答と再送の重複防止、ログアウト後のアクセス拒否、参照元DBへの書き込みがないことを確認する。
 - PCとスマホ相当の画面幅（320/390/768/1280px）、キーボード操作、演出軽減を確認する。
@@ -182,4 +182,4 @@ systemdのExecStart案: `/srv/christmas-code-tree/.venv/bin/gunicorn --workers 2
 最終報告には実装機能、ファイル構成、起動コマンド、テスト結果（実行したもののみ）、未検証事項、仕様からの変更点、公開前の確認事項を記載する。実サーバーへの変更は別途承認を得る。
 
 ## 14. 初版での仮決定事項
-報酬20段階、ガチャ40件以上、難易度配分、季節切替月、データ移行機能、ポート5012、配置先は設計上の仮決定。講師による変更を可能にする。講師用成績管理、ランキング、任意コード実行は対象外。
+報酬20段階、ガチャ40件以上、難易度配分、季節切替月、データ移行機能は設計上の仮決定。ポート5013と配置先は2026-12-18に決定。講師による変更を可能にする。講師用成績管理、ランキング、任意コード実行は対象外。

@@ -98,16 +98,18 @@ Edgeの自動テストでは、カードの開封・スキップ、クイズの�
 
 ## 承認後のLinux公開手順
 
-公開候補は `https://telcation.f5.si/christmas/`、配置先は `/srv/christmas-code-tree`、待受候補は `127.0.0.1:5012` です。対象ホストのDNS、TLS証明書、受講者台帳の配置と専用ユーザーの読み取り権限を事前に確認します。
+公開先は `https://telcation.f5.si/christmas/`（本番HP）です。配置先は `/home/appuser/apps/christmas-code-tree`、実行ユーザーは tools と同じ `appuser`、待受は `127.0.0.1:5013` です（ポート台帳 2026-12-18 版で予約。tools が 5012 を使うため）。学習記録は `/home/appuser/apps/christmas-code-tree-data/learning.sqlite3` に置きます。アプリのフォルダーの外にするのは反映（rsync --delete）で消さないためで、`/home/appuser/apps` の下なので HP のバックアップ（backup_sqlite.py）と待機機の目録（standby-manifest の DATA）の対象に入ります。sudo が必要な作業は管理用アカウント（keisuke）で行います。
 
-1. `sudo ss -ltnp` で5012番が空いていることを確認します。既存Nginxサイト設定を退避し、現在のサイトを `sudo nginx -t` で検証します。アクセスログにはIPアドレスなどが記録され得るため、講師とログの保存期間・閲覧権限を確認します。
-2. 専用の非rootユーザー `christmas-code-tree` を用意し、アプリを配置します。Python 3.12で仮想環境を作り、FlaskとGunicornを入れます。
+1. `sudo ss -ltnp` で5013番が空いていることを確認します。`/etc/nginx/sites-enabled/telcation.conf` を退避し、`sudo nginx -t` で今の設定が通ることを確認します。
+2. appuser でアプリを配置し、仮想環境を作ります。
    ```sh
-   cd /srv/christmas-code-tree
-   python3.12 -m venv .venv
-   .venv/bin/python -m pip install -r requirements.txt gunicorn
+   cd /home/appuser/apps/christmas-code-tree
+   python3 -m venv venv
+   venv/bin/python -m pip install -r requirements.txt gunicorn
+   mkdir -m 700 /home/appuser/apps/christmas-code-tree-data
    ```
-3. `/etc/christmas-code-tree.env` に `CHRISTMAS_STUDENTS_DB`、`CHRISTMAS_LEARNING_DB`、`CHRISTMAS_SECRET_KEY` を設定します。台帳には既存の `REQUESTS_DB_PATH` を指定し、専用ユーザーには読み取り権限を与えます。学習用SQLiteの親ディレクトリには書き込み権限を与え、秘密鍵には専用のランダム値を使います。サービス例を `/etc/systemd/system/christmas-code-tree.service` に配置し、`sudo systemctl daemon-reload`、`sudo systemctl start christmas-code-tree`、`sudo systemctl status christmas-code-tree` の順で確認します。`curl -I http://127.0.0.1:5012/` でログインへのリダイレクトを確認します。
-4. `deploy/nginx.conf.example` の断片を既存のHTTPS用 `server` ブロックに追加します。末尾のスラッシュ付き `proxy_pass` が `/christmas` を除去し、固定の `X-Forwarded-Prefix` を本番時のみFlaskが信頼してURLを生成します。Gunicornの待受はループバックに限定します。
-5. `sudo nginx -t` が成功してから `sudo systemctl reload nginx` を実行します。`curl -I https://telcation.f5.si/christmas` でリダイレクト、`curl -fsS https://telcation.f5.si/christmas/` でHTMLを確認します。同じ配下の `static/css/app.css`、`static/js/app.js`、`static/data/questions.json` も `curl -fsS` で確認し、テスト用の受講者アカウントでログインしてクイズを1問試します。既存サイトの応答を確認してから `sudo systemctl enable christmas-code-tree` を実行します。
-6. 切り戻し時は退避したNginx設定を復元し、`sudo nginx -t` の成功後にNginxをreloadします。新規サービスは `sudo systemctl disable --now christmas-code-tree` で停止します。公開版の学習記録は専用SQLiteからバックアップします。
+3. `CHRISTMAS_SECRET_KEY`（専用のランダム値、32文字以上）を `/etc/students-deployer/secrets.env` に足します。台帳（`CHRISTMAS_STUDENTS_DB`）と学習記録（`CHRISTMAS_LEARNING_DB`）のパスはサービスのファイルに書いてあります。台帳は students-deployer の requests.db を読み取り専用で開き、書き込みません。`deploy/christmas-code-tree.service.example` を `/etc/systemd/system/christmas-code-tree.service` に置き、`sudo systemctl daemon-reload`、`sudo systemctl start christmas-code-tree`、`sudo systemctl status christmas-code-tree` の順で確認します。`curl -fsS http://127.0.0.1:5013/healthz` が `ok`、`curl -I http://127.0.0.1:5013/` がログインへの転送になることを確認します。
+4. `deploy/nginx.conf.example` の断片を `telcation.conf` の HTTPS 用 `server` ブロックに足します。末尾のスラッシュ付き `proxy_pass` が `/christmas` を外し、固定の `X-Forwarded-Prefix` を本番のときだけFlaskが信頼してURLを作ります。セッションCookie（`christmas_session`）は `Path=/christmas/`・Secure・HttpOnly・SameSite=Lax で発行し、同じホストの受講者アプリ（/s/・/f/・/b/）へは送りません。
+5. `sudo nginx -t` が成功してから `sudo systemctl reload nginx` を実行します。`curl -I https://telcation.f5.si/christmas` で転送、`curl -fsS https://telcation.f5.si/christmas/` でHTMLを確認します。`static/css/app.css`、`static/js/app.js`、`static/data/questions.json` も `curl -fsS` で確認し、テスト用の受講者番号でログインしてクイズを1問試します。応答の `Set-Cookie` に `Path=/christmas/` があることも確かめます。既存サイトの応答を確認してから `sudo systemctl enable christmas-code-tree` を実行します。
+6. 待機機（Dell）で同じサービスが起動するよう、students-deployer の `server/standby-manifest` の FIXED に `christmas-code-tree` を足します。監視には `http://127.0.0.1:5013/healthz` を加えます。
+7. 切り戻し時は退避したNginx設定を戻し、`sudo nginx -t` の成功後にNginxをreloadします。サービスは `sudo systemctl disable --now christmas-code-tree` で止めます。学習記録のSQLiteは残します。

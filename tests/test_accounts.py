@@ -78,3 +78,19 @@ def test_registry_revocation_and_login_rate_limit(account_app):
     for _ in range(30):
         log_in(client, "000003")
     assert log_in(client, "000002").status_code == 429
+
+
+def test_healthz_without_login(account_app):
+    assert account_app.test_client().get("/healthz").status_code == 200
+
+
+def test_session_cookie_path(tmp_path, account_app):
+    app = create_app(behind_proxy=True, settings=dict(
+        TESTING=True, SECRET_KEY="local-test-secret-" * 3,
+        STUDENTS_DB=account_app.config["STUDENTS_DB"], LEARNING_DB=tmp_path / "proxy-learning.sqlite3"))
+    response = app.test_client().get("/login", headers={"X-Forwarded-Prefix": "/christmas",
+                                                         "X-Forwarded-Proto": "https"})
+    cookie = response.headers["Set-Cookie"]
+    assert cookie.startswith("christmas_session=")
+    assert "Path=/christmas/" in cookie
+    assert "Secure" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie

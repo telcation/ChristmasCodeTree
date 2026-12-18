@@ -1,16 +1,24 @@
+# /etc/systemd/system/christmas-code-tree.service
+# 復習クイズ（ChristmasCodeTree）。tools と同じく appuser で動かし、127.0.0.1:5013 で待ち受ける。
+# 秘密鍵 CHRISTMAS_SECRET_KEY は /etc/students-deployer/secrets.env に置く（設計書「秘密の値は secrets.env に集約」）。
+# 学習記録は /home/appuser/apps/christmas-code-tree-data に置く。アプリのフォルダーの外にするのは、
+# 反映（rsync --delete）で消さないため。/home/appuser/apps の下なので、バックアップ（backup_sqlite.py）と
+# 待機機の目録（standby-manifest の DATA）の対象に入る。
 [Unit]
-Description=Christmas Code Tree
+Description=Christmas Code Tree (review quiz) - Flask / gunicorn, port 5013
 After=network.target
 
 [Service]
-Type=simple
-User=christmas-code-tree
-Group=christmas-code-tree
-WorkingDirectory=/srv/christmas-code-tree
+User=appuser
+Group=appuser
+WorkingDirectory=/home/appuser/apps/christmas-code-tree
 Environment=CHRISTMAS_TRUST_PROXY=1
-EnvironmentFile=/etc/christmas-code-tree.env
-ExecStart=/srv/christmas-code-tree/.venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5012 wsgi:app
+Environment=CHRISTMAS_STUDENTS_DB=/home/appuser/students_deployer/requests.db
+Environment=CHRISTMAS_LEARNING_DB=/home/appuser/apps/christmas-code-tree-data/learning.sqlite3
+EnvironmentFile=/etc/students-deployer/secrets.env
+ExecStart=/home/appuser/apps/christmas-code-tree/venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5013 wsgi:app
 Restart=on-failure
+RestartSec=3
 NoNewPrivileges=true
 PrivateTmp=true
 
